@@ -1,0 +1,96 @@
+--- ge2d_main.c.bak-20261215-012545	2026-12-15 01:25:45.483755233 +0800
++++ ge2d_main.c	2026-12-15 01:25:45.483755233 +0800
+@@ -30,6 +30,61 @@
+ #define GE2D_CANVAS_FREE	0x46f1
+ 
+ 
++/* vw: lembrar quem alocou cada canvas (GE2D_CANVAS_ALLOC) e liberar no close
++ * do /dev/ge2d -- se o processo morre com SIGKILL os canvas vazavam e o pool
++ * (256) esgotava depois de ~17 reinicios -> "FAIL cv Y 0".
++ */
++#define GE2D_CTRACK_MAX 256
++struct ge2d_ctrack_s {
++	struct file *owner;
++	unsigned int idx;
++};
++static struct ge2d_ctrack_s ge2d_ctrack[GE2D_CTRACK_MAX];
++static DEFINE_MUTEX(ge2d_ctrack_lock);
++
++static void ge2d_ctrack_add(struct file *f, unsigned int idx)
++{
++	int i;
++	mutex_lock(&ge2d_ctrack_lock);
++	for (i = 0; i < GE2D_CTRACK_MAX; i++)
++		if (!ge2d_ctrack[i].owner) {
++			ge2d_ctrack[i].owner = f;
++			ge2d_ctrack[i].idx = idx;
++			break;
++		}
++	mutex_unlock(&ge2d_ctrack_lock);
++}
++
++static void ge2d_ctrack_del(unsigned int idx)
++{
++	int i;
++	mutex_lock(&ge2d_ctrack_lock);
++	for (i = 0; i < GE2D_CTRACK_MAX; i++)
++		if (ge2d_ctrack[i].owner && ge2d_ctrack[i].idx == idx) {
++			ge2d_ctrack[i].owner = NULL;
++			break;
++		}
++	mutex_unlock(&ge2d_ctrack_lock);
++}
++
++static void ge2d_ctrack_release(struct file *f)
++{
++	unsigned int out[GE2D_CTRACK_MAX];
++	int i, n = 0;
++	mutex_lock(&ge2d_ctrack_lock);
++	for (i = 0; i < GE2D_CTRACK_MAX; i++)
++		if (ge2d_ctrack[i].owner == f) {
++			out[n++] = ge2d_ctrack[i].idx;
++			ge2d_ctrack[i].owner = NULL;
++		}
++	mutex_unlock(&ge2d_ctrack_lock);
++	for (i = 0; i < n; i++)
++		vw_ge2d_canvas_free(out[i]);
++	if (n)
++		amlog_level(LOG_LEVEL_LOW, "ge2d: freed %d leaked canvas on release\n", n);
++}
++
++
+ /***********************************************************************
+ *
+ * file op section.
+@@ -234,8 +289,11 @@
+ 				break;
+ 			}
+ 			ret = vw_ge2d_canvas_alloc(ca.addr, ca.w, ca.h, &ca.index);
+-			if (!ret && copy_to_user(argp, &ca, sizeof(ca)))
+-				ret = -EFAULT;
++			if (!ret) {
++				ge2d_ctrack_add(filp, ca.index);
++				if (copy_to_user(argp, &ca, sizeof(ca)))
++					ret = -EFAULT;
++			}
+ 			break;
+ 		}
+ 		case GE2D_CANVAS_FREE: {
+@@ -245,6 +303,8 @@
+ 				break;
+ 			}
+ 			ret = vw_ge2d_canvas_free(idx);
++			if (!ret)
++				ge2d_ctrack_del(idx);
+ 			break;
+ 		}
+ 	}
+@@ -255,6 +315,8 @@
+ {
+ 	ge2d_context_t *context=(ge2d_context_t *)file->private_data;
+ 
++	ge2d_ctrack_release(file);
++
+ 	if(context && (0==destroy_ge2d_work_queue(context)))
+ 	{
+ 		ge2d_device.open_count--;

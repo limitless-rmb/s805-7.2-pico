@@ -1,0 +1,23 @@
+--- a/drivers/amlogic/display/ge2d/ge2d_wq.c
++++ b/drivers/amlogic/display/ge2d/ge2d_wq.c
+@@ -12,6 +12,7 @@
+ 
+ #include <linux/amlogic/ge2d/ge2d.h>
+ #include <linux/interrupt.h>
++#include <linux/delay.h>
+ #include <mach/am_regs.h>
+ #include <linux/amlogic/amports/canvas.h>
+ #include <linux/fb.h>
+@@ -127,8 +128,11 @@
+ 		//list_move_tail(&pitem->list,&wq->free_queue);
+ 		//spin_unlock(&wq->lock);
+ 
++		/* PICO72: HZ=100 时 interruptible_sleep_on_timeout(wq, 1) 会每次睡 10ms
++		 * (1 jiffy) -> 720p 转换要 30ms (3 jiffies). 改成 100us 粒度轮询,
++		 * 直接把 GE2D 单帧耗时从 ~30ms 降到 ~2-4ms. */
+ 		while(ge2d_is_busy())
+-		interruptible_sleep_on_timeout(&ge2d_manager.event.cmd_complete, 1);
++			usleep_range(100, 200);
+ 		//if block mode (cmd)
+ 		if(block_mode)
+ 		{

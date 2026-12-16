@@ -1,0 +1,35 @@
+#!/bin/sh
+M=/root/iptv/good.m3u
+STATE=/root/tv_state
+chans() { awk '/^#EXTINF/{name=$0; sub(/.*,/, "", name); getline u; print name "|" u}' $M; }
+cur() { awk '{print $2}' $STATE 2>/dev/null; }
+case "$1" in
+  ""|list)
+    chans | awk -F'|' '{printf "%-4d %s\n", NR, $1}'
+    ;;
+  next) n=$(( $(cur) + 1 )); total=$(chans | wc -l); [ "$n" -gt "$total" ] && n=1; exec $0 $n ;;
+  prev) n=$(( $(cur) - 1 )); [ "$n" -lt 1 ] && n=$(chans | wc -l); exec $0 $n ;;
+  stop)
+    pkill -f '[g]play' 2>/dev/null && echo stopped || echo "not running"
+    echo "0 $(cur)" > $STATE
+    ;;
+  *)
+    sel="$1"
+    if echo "$sel" | grep -qE '^[0-9]+$'; then
+      line=$(chans | sed -n "${sel}p"); name=$(echo "$line" | cut -d'|' -f1); url=$(echo "$line" | cut -d'|' -f2)
+    else
+      line=$(chans | grep -m1 -- "$sel"); name=$(echo "$line" | cut -d'|' -f1); url=$(echo "$line" | cut -d'|' -f2)
+    fi
+    [ -z "$url" ] && { echo "找不到频道: $sel"; chans | awk -F'|' '{printf "%-4d %s\n", NR, $1}'; exit 1; }
+    pkill -f '[g]play' 2>/dev/null
+    sleep 1
+    systemctl stop kodi 2>/dev/null
+    echo "1 $sel" > $STATE
+    echo "$sel" > /root/tv_idx
+    echo "播放 [$name] $url"
+    cd /root || exit 1
+    setsid nohup ./gplay "$url" --frames 100000 --audio-dev hdmiout > /root/gplay_live.log 2>&1 < /dev/null &
+    sleep 1
+    ps -eo pid,args | grep -q '[g]play' && echo "已启动 (tv stop 停 / tv next 换台)"
+    ;;
+esac

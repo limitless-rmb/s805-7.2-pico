@@ -1,0 +1,8 @@
+*.o
+*.cmd
+*.ko
+*.mod
+*.mod.c
+*.pyc
+__pycache__/
+*.bak-*
