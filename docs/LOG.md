@@ -705,7 +705,7 @@ CmaTotal 196608 kB / CmaFree 40124 kB
 
 ## 2026-12-15 12:20 CST 固件包 **v1.2** 定稿（VD1 视频层修复 + gplay_vd1）
 
-- 包：`workspace/s805-7.2-pico-v1.2.tar.gz`（31,176,915 B，md5 **`2a251f9c5a29486d57af31fb7c8539ec`**）
+- 包：`workspace/s805-7.2-pico-v1.2.tar.gz`（31,176,915 B，md5 **`2a251f9c5a29486d57af31fb7c8539ec`**；2026-12-16 发布版已脱敏重打包 → 31,183,961 B，md5 `1e3d443c2dd025d19b935e275ea603de`）
 - TF：`/mnt/tf/s805-72-20261215/s805-7.2-pico-v1.2.tar.gz`（MD5SUM.txt 已追加 V1.2 行，已去重）
 - = v1.1 + ①新内核 `uImage72` = pb2（md5 `a85198aab4d4899d8ff8a7d373fe120e`，含 HHI VPU 电源域
   解除 + VD_COLOR_MAP NV12→2 + enable_vd1 同时开 preblend/postblend）②新增 `bin/gplay_vd1`
